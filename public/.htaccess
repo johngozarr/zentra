@@ -1,0 +1,25 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Bloquea acceso directo a archivos o directorios ocultos (.htaccess, .env, .git)
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Enruta todas las peticiones no estáticas a index.php sin heredar reglas de WordPress
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+<FilesMatch "(?i)(^config(?:\.[^.]+)*\.php$|\.(sql|sh|bak|log|ini|yml|yaml|env)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
