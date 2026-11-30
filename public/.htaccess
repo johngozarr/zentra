@@ -3,9 +3,15 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    RewriteCond %{HTTP_HOST} ^(www\.)?vorzar\.com$ [NC]
+    RewriteRule ^ - [F,L]
+
     RewriteBase /
 
-    # Bloquea acceso directo a archivos o directorios ocultos (.htaccess, .env, .git)
+    # Permite la validación HTTP-01 de Let's Encrypt (/.well-known/acme-challenge/)
+    # y bloquea acceso directo al resto de archivos o directorios ocultos (.htaccess, .env, .git)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
     RewriteRule "(^|/)\." - [F,L]
 
     # Enruta todas las peticiones no estáticas a index.php sin heredar reglas de WordPress
