@@ -43,3 +43,5 @@ Desde Administración, autoriza Calendar/Meet con la cuenta central y habilita l
 4. Comprueba que la portada responde por HTTPS, que `/config.php` y `/.htaccess` están bloqueados y que `zentra_session` tiene `Secure`, `HttpOnly` y `SameSite=Lax`. Prueba ambos accesos OAuth y la integración con Google. Aplica las migraciones pendientes mediante el administrador de base de datos del hosting, tras probarlas y hacer un respaldo. El flujo FTPS no aplica SQL.
 
 Para una simulación local, proporciona las variables de entorno por un medio privado y ejecuta `bash scripts/deploy-ftp.sh --dry-run`. Usa `SKIP_CHECKS=1` solo si ya verificaste esa misma versión.
+
+FTPS protege el canal de datos por defecto (`FTP_SSL_PROTECT_DATA=yes`). Si el proveedor rechaza TLS en ese canal, la variable opcional `no` deja el contenido de las transferencias sin cifrar y conserva TLS para la autenticación. Ante un fallo, el script muestra el diagnóstico de lftp con las credenciales y el host ocultos.
