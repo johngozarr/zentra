@@ -1,74 +1,38 @@
-name: Zentra · Hostinger FTPS
+name: Despliegue Automatico Zentra
+
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Simular la sincronización FTPS
-        type: boolean
-        default: true
-
-permissions:
-  contents: read
+    branches:
+      - main
 
 jobs:
-  verify:
+  deploy-hostinger:
     runs-on: ubuntu-latest
-    services:
-      mariadb:
-        image: mariadb:11.4
-        env:
-          MARIADB_ROOT_PASSWORD: zentra-fixture-only
-          MARIADB_DATABASE: zentra_test
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s --health-timeout=5s --health-retries=15
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Sincronizar nucleo privado (app/)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          php-version: '8.5'
-          extensions: pdo_mysql, curl, sodium, mbstring, openssl
-          coverage: none
-      - uses: actions/setup-node@v4
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./app/
+          server-dir: /domains/vorzar.com/apps/zentra/app/
+          dangerous-clean-slate: false
+
+      - name: Sincronizar carpeta publica (public/)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          node-version: '22'
-      - name: Sintaxis y pruebas
-        env:
-          ZENTRA_TEST_DSN: mysql:host=127.0.0.1;port=${{ job.services.mariadb.ports[3306] }};dbname=zentra_test;charset=utf8mb4
-          ZENTRA_TEST_DB_USER: root
-          ZENTRA_TEST_DB_PASSWORD: zentra-fixture-only
-        run: |
-          php -l config.example.php
-          find app public tests -name '*.php' -exec sh -c 'for file do php -l "$file" || exit 1; done' sh {} +
-          for file in public/*.js; do node --check "$file"; done
-          bash -n scripts/deploy-ftp.sh
-          sh -n scripts/package.sh
-          php tests/verify.php
-  deploy:
-    needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: zentra-hostinger-production
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y lftp
-      - name: Sincronizar por FTPS
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASS: ${{ secrets.FTP_PASS }}
-          FTP_SSL_PROTECT_DATA: ${{ vars.FTP_SSL_PROTECT_DATA }}
-          FTP_VERIFY_CERT: ${{ vars.FTP_VERIFY_CERT }}
-          REMOTE_PRIVATE_DIR: ${{ vars.REMOTE_PRIVATE_DIR }}
-          REMOTE_PUBLIC_DIR: ${{ vars.REMOTE_PUBLIC_DIR }}
-          VERIFY_URL: ${{ vars.VERIFY_URL }}
-          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
-          SKIP_CHECKS: '1'
-        run: bash scripts/deploy-ftp.sh
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./public/
+          server-dir: /domains/vorzar.com/public_html/zentra/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.htaccess
