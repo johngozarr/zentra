@@ -69,7 +69,13 @@ function confirmedLocalActivity(PDO $db, array $user, string $action, string $re
 /** Merge immutable access history with new meeting/link activity without fabricating old events. */
 function recentActivityAudit(PDO $db): array
 {
-    return $db->query("SELECT recorded_at, actor_email, action, resource_id, resource_title, outcome, request_id, details_json, category FROM (
+    return iterator_to_array(activityAudit($db, true), false);
+}
+
+/** Iterate the unified audit, optionally limited to the dashboard window. */
+function activityAudit(PDO $db, bool $recentOnly = false): iterable
+{
+    $statement = $db->query("SELECT recorded_at, actor_email, action, resource_id, resource_title, outcome, request_id, details_json, category FROM (
         SELECT recorded_at, actor_email, action, resource_id, resource_title, outcome, request_id, details_json,
             CASE WHEN action LIKE 'meeting_%' THEN 'meeting' ELSE 'link' END AS category, id AS sort_id, 1 AS source_order
         FROM activity_audit
@@ -77,5 +83,8 @@ function recentActivityAudit(PDO $db): array
         SELECT recorded_at, actor_email, action, target_email AS resource_id, target_email AS resource_title,
             'confirmed' AS outcome, '' AS request_id, '{}' AS details_json, 'access' AS category, id AS sort_id, 0 AS source_order
         FROM access_audit
-    ) AS history ORDER BY recorded_at DESC, source_order DESC, sort_id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    ) AS history ORDER BY recorded_at DESC, source_order DESC, sort_id DESC" . ($recentOnly ? " LIMIT 100" : ""));
+    while ($row = $statement->fetch(PDO::FETCH_ASSOC)) {
+        yield $row;
+    }
 }

@@ -151,8 +151,11 @@ try {
             $agendaReturn = '/?page=agenda';
         }
     }
-    $notice = $_SESSION['notice'] ?? null;
-    unset($_SESSION['notice']);
+    $liveAgenda = $method === 'GET' && input($_GET, 'page') === 'agenda' && input($_GET, 'agenda_live') === '1';
+    if (!$liveAgenda) {
+        $notice = $_SESSION['notice'] ?? null;
+        unset($_SESSION['notice']);
+    }
 
     if ($method === 'GET' && $path === ZOHO_CALLBACK) {
         $provider = 'zoho';
@@ -313,7 +316,7 @@ try {
         }
         $requestedPage = input($_GET, 'page');
         $page = $requestedPage ?: ($admin ? 'admin' : 'agenda');
-        if (!$admin && $page === 'agenda') {
+        if (!$admin && $page === 'agenda' && !$liveAgenda) {
             $instantCreatedUrl = meetUrl(['hangoutLink' => $_SESSION['instant_created_url'] ?? '']);
             unset($_SESSION['instant_created_url']);
             $linksQuery = mb_substr(trim(input($_GET, 'links_q')), 0, 100);
@@ -382,7 +385,10 @@ try {
         } elseif ($page === 'admin' && $admin) {
             $operation = 'load_admin_access';
             $people = $db->query('SELECT email, role, zoho_allowed FROM users ORDER BY email')->fetchAll();
-            $auditRows = recentActivityAudit($db);
+            $exportCsv = input($_GET, 'export') === 'csv';
+            if (!$exportCsv) {
+                $auditRows = recentActivityAudit($db);
+            }
             if ($connected) {
                 try {
                     $adminRows = presentEvents(weekMeetings($db, $config, $user, $week, $meetingCalendar), $now, $onInvalidMeeting);
@@ -400,15 +406,10 @@ try {
                     logRequestFailure($failure->getPrevious() ?? $failure, $requestTrace, 'admin_agenda_lookup', 'google_calendar');
                 }
             }
-            if (input($_GET, 'export') === 'csv') {
-                if ($agendaError) {
-                    $status = 502;
-                    throw new DomainException($agendaError);
-                }
-                if (!$connected) {
-                    throw new DomainException('Conecta el calendario central para exportar las sesiones.');
-                }
-                exportAdminSessions($adminRows, $week);
+            if ($exportCsv) {
+                $sessionWarning = $agendaError ?? (!$connected ? 'Google Calendar no está conectado.'
+                    : ($incompleteMeetings ? 'Google devolvió datos inválidos para algunas reuniones.' : null));
+                exportAdminCsv($adminRows, $people, activityAudit($db), $week, $sessionWarning);
             }
         } elseif ($page === 'form' && $connected) {
             $id = input($_GET, 'id');
@@ -442,6 +443,7 @@ try {
                 $nextHour = (new DateTimeImmutable('now', $timezone))->modify('+1 hour');
                 $start = $nextHour->setTime((int) $nextHour->format('H'), 0);
                 $values = [
+                    'attendees' => $user['email'],
                     'request_id' => bin2hex(random_bytes(16)), 'start' => $start->format('Y-m-d\TH:i'),
                     'end' => $start->modify('+1 hour')->format('Y-m-d\TH:i'),
                 ];
@@ -482,9 +484,11 @@ try {
                 $agendaHasContinuation = true;
             }
             $cursors = array_slice($cursors, -40, preserve_keys: true);
-            $linkRequest = bin2hex(random_bytes(16));
-            $_SESSION['link_requests'][$linkRequest] = ['url' => null];
-            $_SESSION['link_requests'] = array_slice($_SESSION['link_requests'], -12, preserve_keys: true);
+            if (!$liveAgenda) {
+                $linkRequest = bin2hex(random_bytes(16));
+                $_SESSION['link_requests'][$linkRequest] = ['url' => null];
+                $_SESSION['link_requests'] = array_slice($_SESSION['link_requests'], -12, preserve_keys: true);
+            }
         } elseif (!in_array($page, ['agenda', 'form'], true)) {
             $status = 404;
             throw new DomainException('Página no encontrada.');

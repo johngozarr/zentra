@@ -393,6 +393,8 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
         check($status === 200 && str_contains($createForm, '<h1 id="editor-heading">Programar reunión</h1>')
             && str_contains($createForm, 'Título de la reunión') && str_contains($createForm, 'value="save">Crear reunión</button>'),
             'El formulario identifica el campo y la acción de creación');
+        check(preg_match('~<textarea name="attendees"[^>]*>http-member@example\.test</textarea>~', $createForm) === 1,
+            'Una reunión nueva precarga al miembro conectado como invitado');
         check(str_contains($createForm, '<details class="editor-card editor-options">')
             && str_contains($createForm, '<summary>Más opciones</summary>'), 'Las opciones empiezan cerradas');
         [$status, , $invalidForm] = $request('member', '/', $fields + ['transparency' => '']);
@@ -403,7 +405,7 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
         [$otherStatus, , $emptyOther] = $request('member', '/?week=' . $week);
         check($status === 200 && $otherStatus === 200
             && str_contains($emptyCurrent, '<h2 id="summary-title">Tus reuniones</h2>')
-            && str_contains($emptyCurrent, 'class="meetings-count">0 en esta página</span>')
+            && str_contains($emptyCurrent, 'class="meetings-count" title="Reuniones en esta página">0</span>')
             && !str_contains($emptyCurrent, 'Recurrentes')
             && !str_contains($emptyCurrent, 'week-navigation')
             && str_contains($emptyCurrent, 'No hay reuniones vigentes programadas.')
@@ -580,10 +582,10 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
         check(str_contains($memberAgenda, 'data-filter="all"') && str_contains($memberAgenda, 'data-filter="today"')
             && str_contains($memberAgenda, 'data-filter="upcoming"') && !str_contains($memberAgenda, 'data-filter="recurring"'),
             'Agenda usa filtros Todas, Hoy y Próximas sin Recurrentes');
-        check(preg_match('~<a\b[^>]*href="https://meet\.google\.com/abc-defg-hij"[^>]*data-meet-link[^>]*>.*?Abrir en Meet.*?</a>~s', $memberAgenda) === 1
+        check(preg_match('~<a\b[^>]*href="https://meet\.google\.com/abc-defg-hij"[^>]*target="_blank" rel="noopener"[^>]*data-meet-link[^>]*>.*?Abrir en Meet.*?</a>~s', $memberAgenda) === 1
             && !str_contains($memberAgenda, '>Ver en Calendar</a>'), 'Los miembros abren Meet sin acceso al calendario central');
         check(str_contains($memberAgenda, 'data-agenda-search') && str_contains($memberAgenda, 'data-agenda-filters')
-            && str_contains($memberAgenda, 'name="agenda_q"') && str_contains($memberAgenda, '>Buscar</button>'),
+            && str_contains($memberAgenda, 'name="agenda_q"') && !str_contains($memberAgenda, '>Buscar</button>'),
             'Los filtros y la búsqueda se envían al servidor');
         $originalEvents = file_get_contents($fixture . '/events.json');
         $paged = [];
@@ -660,13 +662,21 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
             'Editar desde Agenda vuelve a la agenda de reuniones vigentes');
         $savedEvents = json_decode(file_get_contents($fixture . '/events.json'), true, flags: JSON_THROW_ON_ERROR);
         check(str_starts_with($savedEvents[$id]['start']['dateTime'], $movedDay), 'La nueva fecha se guarda aunque el retorno conserve la semana');
+        [$csvStatus, , $csv] = $request('admin', $adminWeek . '&export=csv');
+        check($csvStatus === 200 && str_contains($csv, 'Sesiones,') && str_contains($csv, 'Accesos,')
+            && str_contains($csv, 'Auditoría,'), 'Un solo CSV reúne las tres secciones');
+        [$csvStatus] = $request('member', $adminWeek . '&export=csv');
+        check($csvStatus === 403, 'La exportación sigue restringida a Administración');
         touch($fixture . '/calendar-unavailable');
+        [$csvStatus, , $csv] = $request('admin', $adminWeek . '&export=csv');
+        check($csvStatus === 200 && str_contains($csv, 'Datos incompletos')
+            && str_contains($csv, 'Accesos,') && str_contains($csv, 'Auditoría,'), 'El CSV identifica la caída de Calendar y conserva los datos locales');
         [$status, , $degradedAdmin, $calendarTrace] = $request('admin', $adminWeek);
         check($status === 200 && str_contains($degradedAdmin, 'Google no está disponible temporalmente.')
             && str_contains($degradedAdmin, 'name="email"')
-            && str_contains($degradedAdmin, 'data-open-integration')
+            && str_contains($degradedAdmin, 'target="_blank" rel="noopener"')
             && str_contains($degradedAdmin, 'google-state-unavailable')
-            && str_contains($degradedAdmin, 'data-integration-dialog')
+            && str_contains($degradedAdmin, 'name="action" value="connect"')
             && str_contains($degradedAdmin, 'La gestión de accesos sigue disponible.')
             && !str_contains($degradedAdmin, 'class="admin-metrics"')
             && !str_contains($degradedAdmin, '<summary>Ver estadísticas</summary>'), 'Administración conserva los controles de acceso sin Calendar');

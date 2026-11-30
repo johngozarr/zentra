@@ -54,7 +54,7 @@ $next = !$agendaFiltered && !$agendaPreviousUrl ? ($rows[0] ?? null) : null;
             <div class="meetings-card-top">
                 <div class="meetings-card-title">
                     <h2 id="summary-title">Tus reuniones</h2>
-                    <span class="meetings-count"><?= $connected && !$error ? count($rows) . ' en esta página' : '—' ?></span>
+                    <span class="meetings-count" title="Reuniones en esta página"><?= $connected && !$error ? count($rows) : '—' ?></span>
                 </div>
                 <?php if ($next): ?>
                     <span class="next-meeting-pill"><span class="next-meeting-dot" aria-hidden="true"></span>Próxima: <?= h($next['next_badge']) ?></span>
@@ -68,7 +68,6 @@ $next = !$agendaFiltered && !$agendaPreviousUrl ? ($rows[0] ?? null) : null;
                         <span class="sr-only">Buscar reuniones</span>
                         <input type="search" name="agenda_q" maxlength="100" value="<?= h($agendaQuery) ?>" placeholder="Buscar título, enlace o invitado…">
                     </label>
-                    <button class="button button-outline" type="submit">Buscar</button>
                     <nav class="meetings-segmented" aria-label="Filtrar reuniones" data-agenda-filters>
                         <?php foreach (['all' => 'Todas', 'today' => 'Hoy', 'upcoming' => 'Próximas'] as $key => $label): ?>
                             <a class="button button-outline" data-filter="<?= h($key) ?>"<?= $agendaFilter === $key ? ' aria-current="page"' : '' ?> href="<?= h('/?' . http_build_query(['page' => 'agenda', 'agenda_filter' => $key, 'agenda_q' => $agendaQuery]) . '#summary-title') ?>"><?= h($label) ?></a>
@@ -78,6 +77,7 @@ $next = !$agendaFiltered && !$agendaPreviousUrl ? ($rows[0] ?? null) : null;
             <?php endif; ?>
         </div>
 
+        <div data-agenda-results>
         <?php if (!$rows && !$error): ?>
             <div class="meetings-empty" data-agenda-empty>
                 <p><?php if (!$connected): ?>La agenda se habilitará al conectar la cuenta central.
@@ -110,9 +110,9 @@ $next = !$agendaFiltered && !$agendaPreviousUrl ? ($rows[0] ?? null) : null;
                             </div>
                             <div class="actions agenda-actions">
                                 <?php if ($meet): ?>
-                                    <a class="button<?= $isFirst ? '' : ' button-outline' ?> agenda-meet-btn" href="<?= h($meet) ?>" data-meet-link>
-                                        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="10.5" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 8.8l4-2.3v7l-4-2.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-                                        <span>Abrir en Meet</span>
+                                    <a class="button<?= $isFirst ? '' : ' button-outline' ?> agenda-meet-btn" href="<?= h($meet) ?>" target="_blank" rel="noopener" title="Abrir Meet en otra pestaña" data-meet-link>
+                                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3A1.5 1.5 0 0 1 10.5 14h-7A1.5 1.5 0 0 1 2 12.5v-7A1.5 1.5 0 0 1 3.5 4h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                        <span class="sr-only">Abrir en Meet</span>
                                     </a>
                                     <button class="button button-outline agenda-icon-btn" type="button" data-copy-url="<?= h($meet) ?>" aria-label="Copiar enlace de <?= h($title) ?>" title="Copiar enlace">
                                         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
@@ -151,6 +151,7 @@ $next = !$agendaFiltered && !$agendaPreviousUrl ? ($rows[0] ?? null) : null;
                 </nav>
             </footer>
         <?php endif; ?>
+    </div>
     </div>
     <p class="sr-only" role="status" data-agenda-status></p>
 </section>
@@ -265,7 +266,7 @@ if ($linksTotalPages <= 7) {
                             <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
                             <span>Copiar</span>
                         </button>
-                        <a class="button button-outline saved-link-open" href="<?= h($link['url']) ?>" data-saved-url aria-label="Abrir <?= h($link['display']) ?> en Meet" title="Abrir en Meet">
+                        <a class="button button-outline saved-link-open" href="<?= h($link['url']) ?>" target="_blank" rel="noopener" data-saved-url aria-label="Abrir <?= h($link['display']) ?> en Meet" title="Abrir Meet en otra pestaña">
                             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3A1.5 1.5 0 0 1 10.5 14h-7A1.5 1.5 0 0 1 2 12.5v-7A1.5 1.5 0 0 1 3.5 4h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </a>
                         <details class="row-confirm-menu" data-row-confirm>

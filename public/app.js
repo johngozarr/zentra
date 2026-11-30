@@ -201,23 +201,75 @@ if (meeting) {
 }
 
 const agenda = document.querySelector("[data-agenda]");
-if (agenda?.querySelector("[data-agenda-row]")) {
+if (agenda) {
     const status = agenda.querySelector("[data-agenda-status]");
-    for (const button of agenda.querySelectorAll("[data-copy-url]")) {
-        button.addEventListener("click", async () => {
-            try {
-                await navigator.clipboard.writeText(button.dataset.copyUrl);
-                button.classList.add("is-copied");
-                window.setTimeout(() => button.classList.remove("is-copied"), 1500);
-                showToast("Enlace copiado.");
-                status.textContent = "";
-            } catch {
-                button.closest("[data-agenda-row]").querySelector("[data-meet-link]")?.focus();
-                showToast("Copia el enlace desde la reunión.", "warning");
-                status.textContent = "";
+    const form = agenda.querySelector("[data-agenda-server-search]");
+    const search = form?.elements.agenda_q;
+    const results = agenda.querySelector("[data-agenda-results]");
+    let timer;
+    let pending;
+
+    async function refreshAgenda() {
+        const request = new AbortController();
+        pending = request;
+        const url = new URL(form.action);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        const fetchUrl = new URL(url);
+        fetchUrl.searchParams.set("agenda_live", "1");
+        results.setAttribute("aria-busy", "true");
+        status.textContent = "Buscando reuniones…";
+        try {
+            const response = await fetch(fetchUrl, { signal: request.signal, cache: "no-store" });
+            if (!response.ok) throw new Error("Agenda no disponible");
+            const page = new DOMParser().parseFromString(await response.text(), "text/html");
+            const fresh = page.querySelector("[data-agenda-results]");
+            if (request.signal.aborted) return;
+            if (!fresh) throw new Error("Agenda no disponible");
+
+            results.replaceChildren(...fresh.childNodes);
+            for (const selector of [".meetings-count", ".next-meeting-pill"]) {
+                const current = agenda.querySelector(selector);
+                const replacement = page.querySelector(selector);
+                if (current && replacement) current.replaceWith(replacement);
+                else if (current) current.remove();
+                else if (replacement) agenda.querySelector(".meetings-card-top").append(replacement);
             }
-        });
+            attachConfirmControls(results);
+            for (const filter of form.querySelectorAll("[data-filter]")) {
+                const destination = new URL(filter.href);
+                destination.searchParams.set("agenda_q", search.value);
+                filter.href = destination.href;
+            }
+            url.hash = window.location.hash;
+            history.replaceState(null, "", url);
+            status.textContent = results.querySelector("[data-agenda-showing]")?.textContent.trim()
+                || results.querySelector("[data-agenda-empty] p")?.textContent.trim() || "";
+        } catch {
+            if (!request.signal.aborted) showToast("No pudimos actualizar la búsqueda. Presiona Enter para reintentar.", "warning");
+        } finally {
+            if (pending === request) results.removeAttribute("aria-busy");
+        }
     }
+
+    search?.addEventListener("input", () => {
+        clearTimeout(timer);
+        pending?.abort();
+        timer = setTimeout(refreshAgenda, 300);
+    });
+
+    agenda.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-copy-url]");
+        if (!button) return;
+        try {
+            await navigator.clipboard.writeText(button.dataset.copyUrl);
+            button.classList.add("is-copied");
+            window.setTimeout(() => button.classList.remove("is-copied"), 1500);
+            showToast("Enlace copiado.");
+        } catch {
+            button.closest("[data-agenda-row]").querySelector("[data-meet-link]")?.focus();
+            showToast("Copia el enlace desde la reunión.", "warning");
+        }
+    });
 }
 
 const instantForm = document.querySelector("[data-instant-form]");
@@ -628,35 +680,6 @@ for (const form of document.querySelectorAll("[data-access-form]")) {
 
 
 
-const integrationDialog = document.querySelector("[data-integration-dialog]");
-const integrationTrigger = document.querySelector("[data-open-integration]");
-if (integrationDialog && integrationTrigger && typeof integrationDialog.showModal === "function") {
-    let dialogOpened = false;
-    integrationDialog.removeAttribute("open");
-    integrationDialog.querySelector("[data-integration-close]").hidden = false;
-    integrationTrigger.setAttribute("aria-haspopup", "dialog");
-    integrationTrigger.setAttribute("aria-controls", "google-integration-dialog");
-    integrationDialog.id = "google-integration-dialog";
-    integrationTrigger.addEventListener("click", (event) => {
-        event.preventDefault();
-        dialogOpened = true;
-        integrationDialog.showModal();
-    });
-    integrationDialog.addEventListener("close", () => {
-        if (window.location.hash === "#integration") {
-            history.replaceState(null, "", window.location.pathname + window.location.search);
-        }
-        if (dialogOpened) {
-            dialogOpened = false;
-            integrationTrigger.focus();
-        }
-    });
-    if (window.location.hash === "#integration") {
-        dialogOpened = true;
-        integrationDialog.showModal();
-    }
-}
-
 const savedLinksPanel = document.querySelector("[data-saved-links]");
 if (savedLinksPanel) {
     const feedback = savedLinksPanel.querySelector("[data-saved-copy-status]");
@@ -873,17 +896,18 @@ if (toast) {
     }
 }
 
-const rowConfirmMenus = Array.from(document.querySelectorAll("[data-row-confirm], .revoke-access"));
-if (rowConfirmMenus.length) {
-    document.addEventListener("click", (event) => {
-        for (const menu of rowConfirmMenus) {
-            if (menu.open && !menu.contains(event.target)) menu.open = false;
-        }
-    });
-    for (const menu of rowConfirmMenus) {
+const confirmMenuSelector = "[data-row-confirm], .revoke-access";
+document.addEventListener("click", (event) => {
+    for (const menu of document.querySelectorAll(confirmMenuSelector)) {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+    }
+});
+
+function attachConfirmControls(root) {
+    for (const menu of root.querySelectorAll(confirmMenuSelector)) {
         menu.addEventListener("toggle", () => {
             if (!menu.open) return;
-            for (const other of rowConfirmMenus) {
+            for (const other of document.querySelectorAll(confirmMenuSelector)) {
                 if (other !== menu && other.open) other.open = false;
             }
         });
@@ -895,7 +919,7 @@ if (rowConfirmMenus.length) {
             }
         });
     }
-    for (const form of document.querySelectorAll("[data-confirm-form]")) {
+    for (const form of root.querySelectorAll("[data-confirm-form]")) {
         let sending = false;
         form.addEventListener("submit", (event) => {
             if (sending) {
@@ -909,3 +933,5 @@ if (rowConfirmMenus.length) {
         });
     }
 }
+
+attachConfirmControls(document);

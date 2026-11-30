@@ -34,10 +34,18 @@ foreach ($sortedSessions as $row) {
             </nav>
         </div>
         <div class="actions editorial-top-actions">
-            <a class="button google-integration-trigger google-state-<?= h($integrationState) ?>" href="#integration" data-open-integration aria-label="Integración con Google: <?= h($googleStateLabel) ?>">
-                <span class="integration-dot" aria-hidden="true"></span><span>Google</span><small><?= h($googleStateLabel) ?></small>
+            <form id="integration" method="post" action="/" target="_blank" rel="noopener">
+                <input type="hidden" name="csrf" value="<?= $csrf ?>">
+                <button class="button google-integration-trigger google-state-<?= h($integrationState) ?>" name="action" value="connect"
+                        aria-label="Google: <?= h($googleStateLabel) ?>. Autorizar en otra pestaña" title="<?= h($googleStateLabel) ?> · Autorizar en otra pestaña">
+                    <span class="integration-dot" aria-hidden="true"></span>Google
+                </button>
+            </form>
+            <a class="button button-outline admin-export" href="/?page=admin&amp;export=csv<?= $weekQuery ?>"
+               aria-label="Descargar CSV de sesiones, accesos y auditoría" title="Sesiones de la semana seleccionada, accesos y auditoría">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7m-2.5-2.5L8 9.5l2.5-2.5M3 10v2.5h10V10"/></svg>
+                <span>CSV</span>
             </a>
-            <?php if ($dataReady): ?><a class="button button-outline admin-export" href="/?page=admin&amp;export=csv<?= $weekQuery ?>" aria-label="Exportar sesiones de la semana en CSV">↓ CSV de sesiones</a><?php endif; ?>
         </div>
     </div>
     <section id="admin-sessions" data-admin-panel aria-label="Sesiones de reuniones">
@@ -107,7 +115,7 @@ foreach ($sortedSessions as $row) {
             <?php elseif ($agendaError): ?>
                 <p class="editorial-empty" role="status"><?= h($agendaError) ?> La gestión de accesos sigue disponible.</p>
             <?php elseif (!$connected): ?>
-                <p class="editorial-empty">Conecta la cuenta central de Google desde <a href="#integration" data-open-integration>Integración</a> para consultar las reuniones.</p>
+                <p class="editorial-empty">Conecta la cuenta central de Google desde <button type="submit" form="integration" name="action" value="connect" class="integration-inline" aria-label="Integración con Google: autorizar en otra pestaña">Integración</button> para consultar las reuniones.</p>
             <?php else: ?>
                 <p class="editorial-empty">No hay reuniones para esta semana. <?php if ($week->format('Y-m-d') !== $now->modify('monday this week')->format('Y-m-d')): ?><a href="/?page=admin">Ir a esta semana</a><?php endif; ?></p>
             <?php endif; ?>
@@ -215,8 +223,4 @@ foreach ($sortedSessions as $row) {
         <p class="editorial-empty" data-editorial-empty<?= $auditRows ? ' hidden' : '' ?>>No hay registros que coincidan con el filtro.</p>
         <div class="editorial-footer"><p role="status" data-editorial-status><?= count($auditRows) ? '1–' . min(5, count($auditRows)) . ' de ' . count($auditRows) : '0 registros' ?></p><nav class="editorial-pager" aria-label="Paginación de auditoría" data-editorial-pager hidden></nav></div>
     </section>
-    <dialog class="integration-dialog" data-integration-dialog aria-labelledby="integration-heading" open>
-        <form method="dialog" class="integration-close" hidden data-integration-close><button class="button button-outline" aria-label="Cerrar integración">Cerrar</button></form>
-        <?php require __DIR__ . '/admin-integration.php'; ?>
-    </dialog>
 </div>

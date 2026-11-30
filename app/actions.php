@@ -198,21 +198,43 @@ function changeAccountAccess(PDO $db, string $adminEmail, string $targetEmail, b
 }
 
 
-function exportAdminSessions(array $rows, DateTimeImmutable $week): never
+/** Export the selected week, current access list and complete stored audit in one CSV. */
+function exportAdminCsv(array $rows, array $people, iterable $audit, DateTimeImmutable $week, ?string $sessionWarning): never
 {
-    $filename = 'zentra-sesiones-' . $week->format('Y-m-d') . '.csv';
+    $filename = 'zentra-administracion-' . $week->format('Y-m-d') . '.csv';
+    $file = fopen('php://output', 'wb');
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
-    $file = fopen('php://output', 'wb');
-    fputcsv($file, ['Reunión', 'Cuenta creadora', 'Inicio', 'Fin', 'Duración (min)', 'Invitados', 'Estado', 'Enlace'], escape: '');
-    foreach ($rows as $row) {
-        $cells = [
-            $row['title'], $row['owner'], $row['start']->format(DATE_ATOM), $row['end']->format(DATE_ATOM),
-            $row['minutes'], $row['guests'], $row['state'], $row['meet'] ?? '',
-        ];
-        $cells = array_map(static fn($cell) => is_string($cell) && preg_match('/^(?:[\t\r\n]|\s*[=+@-])/u', $cell)
-            ? "'" . $cell : $cell, $cells);
+
+    $columns = ['Sección', 'Fecha', 'Cuenta', 'Acción', 'Referencia', 'Nombre o recurso', 'Estado', 'Inicio', 'Fin',
+        'Duración (min)', 'Invitados', 'Enlace Meet', 'Rol', 'Zoho habilitado', 'Solicitud', 'Detalle'];
+    $write = static function (array $record) use ($columns, $file): void {
+        $cells = [];
+        foreach ($columns as $column) {
+            $cell = $record[$column] ?? '';
+            $cells[] = is_string($cell) && preg_match('/^(?:[\t\r\n]|\s*[=+@-])/', $cell) ? "'" . $cell : $cell;
+        }
         fputcsv($file, $cells, escape: '');
+    };
+    fputcsv($file, $columns, escape: '');
+    if ($sessionWarning !== null) {
+        $write(['Sección' => 'Sesiones', 'Fecha' => $week->format('Y-m-d'), 'Estado' => 'Datos incompletos', 'Detalle' => $sessionWarning]);
+    }
+    foreach ($rows as $row) {
+        $write(['Sección' => 'Sesiones', 'Cuenta' => $row['owner'], 'Referencia' => $row['id'],
+            'Nombre o recurso' => $row['title'], 'Estado' => $row['state'], 'Inicio' => $row['start']->format(DATE_ATOM),
+            'Fin' => $row['end']->format(DATE_ATOM), 'Duración (min)' => $row['minutes'], 'Invitados' => $row['guests'],
+            'Enlace Meet' => $row['meet']]);
+    }
+    foreach ($people as $person) {
+        $write(['Sección' => 'Accesos', 'Cuenta' => $person['email'], 'Rol' => $person['role'],
+            'Zoho habilitado' => (int) $person['zoho_allowed']]);
+    }
+    foreach ($audit as $entry) {
+        $write(['Sección' => 'Auditoría', 'Fecha' => (new DateTimeImmutable($entry['recorded_at'], new DateTimeZone('UTC')))->format(DATE_ATOM),
+            'Cuenta' => $entry['actor_email'], 'Acción' => $entry['action'], 'Referencia' => $entry['resource_id'],
+            'Nombre o recurso' => $entry['resource_title'], 'Estado' => $entry['outcome'],
+            'Solicitud' => $entry['request_id'], 'Detalle' => $entry['details_json']]);
     }
     fclose($file);
     exit;

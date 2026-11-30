@@ -45,3 +45,25 @@ Desde Administración, autoriza Calendar/Meet con la cuenta central y habilita l
 Para una simulación local, proporciona las variables de entorno por un medio privado y ejecuta `bash scripts/deploy-ftp.sh --dry-run`. Usa `SKIP_CHECKS=1` solo si ya verificaste esa misma versión.
 
 FTPS protege el canal de datos por defecto (`FTP_SSL_PROTECT_DATA=yes`). Si el proveedor rechaza TLS en ese canal, la variable opcional `no` deja el contenido de las transferencias sin cifrar y conserva TLS para la autenticación. Ante un fallo, el script muestra el diagnóstico de lftp con las credenciales y el host ocultos.
+
+En Administración, **CSV** descarga las sesiones de la semana seleccionada, las cuentas registradas y todo el historial de auditoría disponible. Si Calendar falla, el archivo indica que las sesiones están incompletas. **Google** se muestra en verde cuando Calendar responde y en rojo cuando la conexión requiere revisión. Al pulsarlo, la autorización se abre en otra pestaña.
+
+Los botones Google y CSV de Administración comparten una altura compacta. Google identifica el estado con un punto de color y CSV usa un icono de descarga.
+
+En la agenda de miembros, los filtros Todas, Hoy y Próximas tienen bordes individuales del mismo color que las acciones de reunión y el filtro seleccionado se destaca en terracota.
+
+El botón Buscar de la agenda usa el mismo borde beige que los filtros.
+
+El contador junto a Tus reuniones muestra solo el número de la página. Las acciones para abrir Meet en Tus reuniones y Tus enlaces usan el icono de enlace externo y abren otra pestaña.
+
+La agenda unifica la tipografía de los títulos con Tus enlaces y la de Buscar con los filtros. Abrir Meet se presenta como un icono con etiqueta para lectores de pantalla.
+
+La búsqueda en Tus reuniones se actualiza al escribir y vuelve al listado del filtro activo al vaciar el campo. Conserva la búsqueda en servidor y admite Enter sin JavaScript. Crear enlace comparte la tipografía de los controles de Agenda.
+
+El buscador de Tus reuniones indica el foco con su borde interno, sin aro exterior.
+
+Al programar una reunión nueva, el correo del miembro conectado aparece en Invitados y se puede quitar antes de guardar.
+
+El formulario de reuniones comparte la tipografía de Agenda en Invitados, Más opciones y sus botones.
+
+El acceso Integración en el aviso de sesiones usa el mismo formulario protegido que Google y abre la autorización en otra pestaña.
