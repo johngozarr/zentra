@@ -37,7 +37,7 @@ foreach ($sortedSessions as $row) {
             <form id="integration" method="post" action="/" target="_blank" rel="noopener">
                 <input type="hidden" name="csrf" value="<?= $csrf ?>">
                 <button class="button google-integration-trigger google-state-<?= h($integrationState) ?>" name="action" value="connect"
-                        aria-label="Google: <?= h($googleStateLabel) ?>. Autorizar en otra pestaña" title="<?= h($googleStateLabel) ?> · Autorizar en otra pestaña">
+                        aria-label="Google: <?= h($googleStateLabel) ?>. Autorizar en otra pestaña" title="<?= h($integrationStatus ?? $googleStateLabel) ?> · Autorizar en otra pestaña">
                     <span class="integration-dot" aria-hidden="true"></span>Google
                 </button>
             </form>
@@ -48,6 +48,9 @@ foreach ($sortedSessions as $row) {
             </a>
         </div>
     </div>
+    <?php if ($integrationError): ?>
+        <p class="card" role="alert"><?= h($integrationError) ?></p>
+    <?php endif; ?>
     <section id="admin-sessions" data-admin-panel aria-label="Sesiones de reuniones">
         <section class="admin-session-card" data-admin-sessions>
             <div class="admin-session-toolbar">

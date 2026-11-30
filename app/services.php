@@ -89,6 +89,14 @@ function calendarApi(string $accessToken, string $path, string $method = 'GET', 
     return requestJson('https://www.googleapis.com/calendar/v3/' . $path, $method, $body, $headers, timeoutMs: $timeoutMs);
 }
 
+/** Validate the conference capability reported by the central calendar. */
+function requireMeetCompatibleCalendar(array $calendar): void
+{
+    if (!in_array('hangoutsMeet', $calendar['conferenceProperties']['allowedConferenceSolutionTypes'] ?? [], true)) {
+        throw new GoogleReconnectRequired('El calendario central no anunció compatibilidad con Google Meet.');
+    }
+}
+
 function tokenKey(array $config): string
 {
     $key = base64_decode($config['token_key'], true);

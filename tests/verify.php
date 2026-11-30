@@ -15,7 +15,14 @@ if (PHP_SAPI === 'cli-server') {
             throw new RemoteError('Calendar simulado no disponible', 503);
         }
         $route = parse_url($path, PHP_URL_PATH);
+        if ($route === 'calendars/primary') {
+            return ['conferenceProperties' => ['allowedConferenceSolutionTypes' =>
+                is_file($fixture . '/calendar-no-meet') ? [] : ['hangoutsMeet']]];
+        }
         $root = 'calendars/primary/events';
+        if ($route === $root && is_file($fixture . '/calendar-list-unavailable')) {
+            throw new RemoteError('Listado simulado no disponible', 503);
+        }
         $eventsFile = $fixture . '/events.json';
         $events = json_decode(file_get_contents($eventsFile), true, flags: JSON_THROW_ON_ERROR);
         if ($route === $root && $method === 'GET') {
@@ -667,6 +674,19 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
             && str_contains($csv, 'Auditoría,'), 'Un solo CSV reúne las tres secciones');
         [$csvStatus] = $request('member', $adminWeek . '&export=csv');
         check($csvStatus === 403, 'La exportación sigue restringida a Administración');
+        [$status, $location] = $request('admin', CALENDAR_CALLBACK . '?state=invalid');
+        check($status === 303 && $location === '/?page=admin#integration', 'Callback inválido vuelve al panel');
+        [$status, , $callbackAdmin] = $request('admin', $location);
+        check(str_contains($callbackAdmin, 'La autorización venció o es inválida'), 'El panel explica el fallo de OAuth');
+        touch($fixture . '/calendar-no-meet');
+        [$status, , $noMeet] = $request('admin', $adminWeek);
+        unlink($fixture . '/calendar-no-meet');
+        check(str_contains($noMeet, 'google-state-reauthorize'), 'Calendario incompatible no se marca en verde');
+        touch($fixture . '/calendar-list-unavailable');
+        [$status, , $listOutage] = $request('admin', $adminWeek);
+        unlink($fixture . '/calendar-list-unavailable');
+        check(str_contains($listOutage, 'google-state-connected')
+            && str_contains($listOutage, 'No se pudieron consultar las sesiones'), 'Una caída del listado no invalida la comprobación de Google');
         touch($fixture . '/calendar-unavailable');
         [$csvStatus, , $csv] = $request('admin', $adminWeek . '&export=csv');
         check($csvStatus === 200 && str_contains($csv, 'Datos incompletos')
@@ -722,7 +742,7 @@ function verifyMeetingHttpFlow(PDO $db, string $dsn, string $key): void
                 $loggedFailures[] = json_decode(substr($line, $start), true, flags: JSON_THROW_ON_ERROR);
             }
         }
-        foreach (['zoho' => ['oauth_callback', $zohoTrace], 'google_calendar' => ['admin_agenda_lookup', $calendarTrace]] as $provider => [$operation, $trace]) {
+        foreach (['zoho' => ['oauth_callback', $zohoTrace], 'google_calendar' => ['admin_google_check', $calendarTrace]] as $provider => [$operation, $trace]) {
             $matches = array_values(array_filter($loggedFailures, static fn (array $entry): bool =>
                 $entry['provider'] === $provider && $entry['operation'] === $operation && $entry['request_id'] === $trace));
             check($matches && $matches[0]['error_code'] === 503

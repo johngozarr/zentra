@@ -57,8 +57,11 @@ function googleCallback(PDO $db, array $config, string $path): never
     $identity = googleIdentity($token, $config['google_client_id'], $attempt['nonce']);
     $email = strtolower($identity['email']);
     if ($path === CALENDAR_CALLBACK) {
-        if ($email !== strtolower($config['calendar_email']) || empty($token['refresh_token'])) {
+        if ($email !== strtolower($config['calendar_email'])) {
             throw new DomainException('Autoriza el acceso con la cuenta central configurada.');
+        }
+        if (empty($token['refresh_token'])) {
+            throw new DomainException('Google no entregó una credencial renovable. Vuelve a autorizar la cuenta central.');
         }
         $granted = preg_split('/\s+/', (string) ($token['scope'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
         if (array_diff(explode(' ', CALENDAR_SCOPES . ' ' . MEET_SCOPE), $granted)) {
@@ -68,15 +71,13 @@ function googleCallback(PDO $db, array $config, string $path): never
             throw new DomainException('La cuenta conserva el permiso amplio de Calendar. Revoca la autorización anterior y vuelve a conectar.');
         }
         $calendar = calendarApi($token['access_token'], 'calendars/primary');
-        if (!in_array('hangoutsMeet', $calendar['conferenceProperties']['allowedConferenceSolutionTypes'] ?? [], true)) {
-            throw new DomainException('El calendario central no anunció compatibilidad con Google Meet.');
-        }
+        requireMeetCompatibleCalendar($calendar);
         $encrypted = encryptGoogleToken($token['refresh_token'], tokenKey($config));
         $save = $db->prepare('INSERT INTO calendar_connection (id, encrypted_token, permission_version) VALUES (1, ?, 1)
             ON DUPLICATE KEY UPDATE encrypted_token = VALUES(encrypted_token), permission_version = 1,
                 encrypted_access_token = NULL, access_expires_at = NULL');
         $save->execute([$encrypted]);
-        $_SESSION['notice'] = 'Calendario central conectado.';
+        $_SESSION['notice'] = 'Permisos guardados. Zentra comprobará la conexión con Google.';
         redirect('/?page=admin#integration');
     } else {
         if (!loginProviderMatches(['role' => 'admin', 'email' => $email], 'google', $config)) {

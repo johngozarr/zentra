@@ -69,6 +69,7 @@ $linksPage = 1;
 $linksQuery = '';
 $linkRequest = null;
 $integrationStatus = null;
+$integrationError = null;
 $integrationState = 'disconnected';
 $agendaError = null;
 $agendaFilter = 'all';
@@ -168,7 +169,18 @@ try {
         }
         $provider = $path === CALENDAR_CALLBACK ? 'google_calendar' : 'google_auth';
         $operation = 'oauth_callback';
-        googleCallback($db, $config, $path);
+        try {
+            googleCallback($db, $config, $path);
+        } catch (Throwable $failure) {
+            if ($path !== CALENDAR_CALLBACK) {
+                throw $failure;
+            }
+            logRequestFailure($failure, $requestTrace, $operation, $provider);
+            $_SESSION['integration_error'] = $failure instanceof DomainException || $failure instanceof RemoteError
+                ? $failure->getMessage()
+                : 'No se pudo guardar la conexión con Google. Referencia: ' . $requestTrace;
+            redirect('/?page=admin#integration');
+        }
     }
     if ($path !== '/' || !in_array($method, ['GET', 'POST'], true)) {
         $status = 404;
@@ -389,21 +401,39 @@ try {
             if (!$exportCsv) {
                 $auditRows = recentActivityAudit($db);
             }
+            if (!$exportCsv) {
+                $integrationError = $_SESSION['integration_error'] ?? null;
+                unset($_SESSION['integration_error']);
+            }
             if ($connected) {
                 try {
-                    $adminRows = presentEvents(weekMeetings($db, $config, $user, $week, $meetingCalendar), $now, $onInvalidMeeting);
-                    $integrationStatus = 'Zentra pudo consultar Google Calendar.';
+                    $access = calendarAccess($db, $config)
+                        ?? throw new GoogleReconnectRequired('Conecta la cuenta central de Google.');
+                    $calendar = $meetingCalendar($access, 'calendars/primary', timeoutMs: 5000);
+                    requireMeetCompatibleCalendar($calendar);
+                    $integrationStatus = 'Credencial válida y calendario compatible con Google Meet.';
                     $integrationState = 'connected';
                 } catch (Throwable $failure) {
-                    $agendaError = match (true) {
-                        $failure instanceof GoogleReconnectRequired => $failure->getMessage(),
-                        $failure->getCode() === 401 => 'Google rechazó la credencial. Reconecta la cuenta central.',
-                        default => 'Google no está disponible temporalmente.',
-                    };
-                    $integrationStatus = $agendaError;
-                    $integrationState = $failure instanceof GoogleReconnectRequired || $failure->getCode() === 401
-                        ? 'reauthorize' : 'unavailable';
-                    logRequestFailure($failure->getPrevious() ?? $failure, $requestTrace, 'admin_agenda_lookup', 'google_calendar');
+                    $needsAuthorization = $failure instanceof GoogleReconnectRequired
+                        || in_array($failure->getCode(), [401, 403], true);
+                    $integrationStatus = $failure instanceof GoogleReconnectRequired ? $failure->getMessage()
+                        : ($needsAuthorization ? 'Google rechazó la credencial. Revisa los permisos de la cuenta central.'
+                            : 'Google no está disponible temporalmente.');
+                    $integrationState = $needsAuthorization ? 'reauthorize' : 'unavailable';
+                    $agendaError = $integrationStatus;
+                    logRequestFailure($failure->getPrevious() ?? $failure, $requestTrace, 'admin_google_check', 'google_calendar');
+                }
+                if ($integrationState === 'connected') {
+                    try {
+                        $adminRows = presentEvents(weekMeetings($db, $config, $user, $week, $meetingCalendar), $now, $onInvalidMeeting);
+                    } catch (Throwable $failure) {
+                        $agendaError = 'No se pudieron consultar las sesiones de la semana.';
+                        if (in_array($failure->getCode(), [401, 403], true)) {
+                            $integrationState = 'reauthorize';
+                            $integrationStatus = 'Google rechazó el acceso a las reuniones. Revisa los permisos.';
+                        }
+                        logRequestFailure($failure, $requestTrace, 'admin_agenda_lookup', 'google_calendar');
+                    }
                 }
             }
             if ($exportCsv) {

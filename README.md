@@ -67,3 +67,5 @@ Al programar una reunión nueva, el correo del miembro conectado aparece en Invi
 El formulario de reuniones comparte la tipografía de Agenda en Invitados, Más opciones y sus botones.
 
 El acceso Integración en el aviso de sesiones usa el mismo formulario protegido que Google y abre la autorización en otra pestaña.
+
+Administración comprueba Google por separado del listado semanal. El verde indica que existe una credencial utilizable con los permisos validados al autorizar y que el calendario anuncia compatibilidad con Meet. La comprobación no crea eventos ni salas. Si falla la autorización, el callback vuelve a Administración con una explicación.
